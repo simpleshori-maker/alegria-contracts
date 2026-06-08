@@ -11,11 +11,23 @@ import tempfile
 import threading
 import webbrowser
 from datetime import datetime
+from functools import wraps
 
 from docx import Document
-from flask import Flask, render_template, request, send_file
+from flask import Flask, render_template, request, send_file, session, redirect, url_for
 
 app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', 'alegria-secret-2024')
+
+ACCESS_PASSWORD = os.environ.get('ACCESS_PASSWORD', 'alegria2024')
+
+def login_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not session.get('logged_in'):
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_PATH = os.path.join(BASE_DIR, 'Договор_ШАБЛОН.docx')
@@ -153,12 +165,29 @@ def fill_contract(data: dict) -> tuple[str, str]:
     return filepath, filename
 
 
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    error = None
+    if request.method == 'POST':
+        if request.form.get('password') == ACCESS_PASSWORD:
+            session['logged_in'] = True
+            return redirect(url_for('index'))
+        error = 'Неверный пароль'
+    return render_template('login.html', error=error)
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for('login'))
+
 @app.route('/')
+@login_required
 def index():
     return render_template('index.html')
 
 
 @app.route('/generate', methods=['POST'])
+@login_required
 def generate():
     try:
         data = {
